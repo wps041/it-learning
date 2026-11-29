@@ -11,6 +11,14 @@ frontend/dist/
 *.iml
 *.log
 *.credential
+
+# Database exports and local backup directories
+backup/
+backups/
 *.backup
 *.dump
 *.pgdump
+*.sql
+*.sql.gz
+*.sql.zip
+!/backend/src/main/resources/schema.sql
