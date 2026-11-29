@@ -1,0 +1,26 @@
+spring:
+  application:
+    name: it-learning
+  datasource:
+    url: ${COURSE_DB_URL:jdbc:postgresql://127.0.0.1:5432/it_learning}
+    username: ${COURSE_DB_USER:it_learning_app}
+    password: ${COURSE_DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 4
+      minimum-idle: 1
+  sql:
+    init:
+      mode: always
+server:
+  address: ${COURSE_HOST:127.0.0.1}
+  port: ${COURSE_PORT:8080}
+  servlet:
+    session:
+      timeout: 2h
+      cookie:
+        name: IT_LEARNING_SESSION
+        http-only: true
+        same-site: strict
+mybatis:
+  configuration:
+    map-underscore-to-camel-case: true

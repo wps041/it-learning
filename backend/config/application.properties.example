@@ -1,0 +1,7 @@
+spring.datasource.url=jdbc:postgresql://127.0.0.1:5432/it_learning
+spring.datasource.username=it_learning_app
+spring.datasource.password=
+
+# Uncomment both settings when using a database restored from a backup.
+# spring.sql.init.mode=never
+# course.demo.seed.enabled=false

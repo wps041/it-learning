@@ -1,0 +1,16 @@
+backend/target/
+frontend/node_modules/
+frontend/dist/
+.runtime/
+.idea/
+/.impeccable/critique/
+/backend/config/application.properties
+.env
+.env.*
+!.env.example
+*.iml
+*.log
+*.credential
+*.backup
+*.dump
+*.pgdump
