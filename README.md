@@ -56,7 +56,12 @@ CREATE DATABASE it_learning OWNER it_learning_app;
 
 演示路径为注册、发布文章、打开「Spring 事务没有回滚，应该从哪里排查？」并回答、兑换 12 积分的 Spring Boot 资源、下载 Markdown、核对积分流水。余额依次为 20、30、35、23。
 
-## 后端四层架构
+## 项目架构
+
+前端按页面组织，后端按会员、社区、资源和积分组织。后端各模块内部使用 Controller、Service 和 Mapper 处理 HTTP、业务规则和数据库操作。
+
+- [模块入口与事务](docs/architecture.md)
+- [数据库表与备份恢复](docs/database.md)
 
 | 层 | 职责 |
 | --- | --- |

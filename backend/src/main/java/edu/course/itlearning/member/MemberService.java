@@ -1,9 +1,11 @@
-package edu.course.itlearning.service;
+package edu.course.itlearning.member;
 
-import edu.course.itlearning.entity.CommunityData.*;
-import edu.course.itlearning.mapper.MemberMapper;
+import edu.course.itlearning.common.BusinessException;
+import edu.course.itlearning.common.GeneratedId;
+import edu.course.itlearning.member.MemberData.*;
+import edu.course.itlearning.points.PointsData.PointEvent;
+import edu.course.itlearning.points.PointsService;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.Locale;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
@@ -14,10 +16,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class MemberService {
     private final MemberMapper mapper;
+    private final PointsService points;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
 
-    public MemberService(MemberMapper mapper) {
+    public MemberService(MemberMapper mapper, PointsService points) {
         this.mapper = mapper;
+        this.points = points;
     }
 
     @Transactional
@@ -31,7 +35,7 @@ public class MemberService {
         } catch (DuplicateKeyException e) {
             throw new BusinessException(HttpStatus.CONFLICT, "用户名已注册");
         }
-        changePoints(key.getId(), 0, PointEvent.REGISTER, key.getId(), 20, "注册欢迎积分");
+        points.changePoints(key.getId(), 0, PointEvent.REGISTER, key.getId(), 20, "注册欢迎积分");
         return mapper.member(key.getId());
     }
 
@@ -51,30 +55,5 @@ public class MemberService {
             throw new BusinessException(HttpStatus.UNAUTHORIZED, "请先登录");
         }
         return member;
-    }
-
-    int lockPoints(long memberId) {
-        Integer points = mapper.lockPoints(memberId);
-        if (points == null) {
-            throw new BusinessException(HttpStatus.UNAUTHORIZED, "请先登录");
-        }
-        return points;
-    }
-
-    void changePoints(long memberId, int current, PointEvent event, long ref, int delta, String description) {
-        int balance = current + delta;
-        if (balance < 0) {
-            throw new BusinessException(HttpStatus.CONFLICT, "积分不足，发布文章或参与问答可以获得积分");
-        }
-        mapper.setPoints(memberId, balance);
-        mapper.log(memberId, event, ref, delta, balance, description);
-    }
-
-    public List<PointEntry> history(long memberId) {
-        return mapper.history(memberId);
-    }
-
-    boolean hasDownload(long memberId, long resourceId) {
-        return mapper.hasDownload(memberId, resourceId);
     }
 }

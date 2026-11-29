@@ -1,6 +1,6 @@
 package edu.course.itlearning;
 
-import edu.course.itlearning.mapper.DemoDataInitializer;
+import edu.course.itlearning.bootstrap.DemoDataInitializer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import java.sql.DriverManager;

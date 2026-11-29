@@ -1,4 +1,4 @@
-package edu.course.itlearning.service;
+package edu.course.itlearning.common;
 
 import org.springframework.http.HttpStatus;
 

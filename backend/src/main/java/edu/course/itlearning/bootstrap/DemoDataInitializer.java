@@ -1,4 +1,4 @@
-package edu.course.itlearning.mapper;
+package edu.course.itlearning.bootstrap;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;

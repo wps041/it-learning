@@ -1,19 +1,19 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import {
-  ArrowLeft, BookOpen, ChevronRight, Coins, Download, Eye, EyeOff, Layers,
-  FileCode2, FileText, LayoutGrid, LogIn, LogOut, Search, Terminal, X,
+  ChevronRight, Coins, Eye, EyeOff, FileText, LayoutGrid, LogOut, Search, Terminal, X,
 } from 'lucide-vue-next'
 import { api, send } from './api'
-import { boardIcons, primaryPages } from './navigation'
+import { primaryPages } from './navigation'
 import AppAction from './components/AppAction.vue'
 import CommunityView from './views/CommunityView.vue'
-import TopicCover from './components/TopicCover.vue'
-import UtilityArtwork from './components/UtilityArtwork.vue'
 import CommandPalette from './components/CommandPalette.vue'
 import LandingPage from './views/LandingPage.vue'
+import PostDetailView from './views/PostDetailView.vue'
+import ResourceLibraryView from './views/ResourceLibraryView.vue'
+import PointsCenterView from './views/PointsCenterView.vue'
+import { useWorkspacePages } from './composables/useWorkspacePages'
 
-const labels = { REGISTER: '注册', ARTICLE: '发文', ANSWER: '解答', DOWNLOAD: '兑换' }
 const route = ref(window.location.hash.slice(1))
 const view = computed(() => {
   if (route.value.startsWith('post/')) return 'post'
@@ -21,12 +21,12 @@ const view = computed(() => {
   return 'landing'
 })
 const boards = ref([])
-const boardCodes = computed(() => Object.fromEntries(boards.value.map(board => [board.id, board.code])))
 const posts = ref([])
-const resources = ref([])
-const history = ref([])
-const post = ref(null)
 const user = ref(null)
+const {
+  resources, history, post, resourceBoard, onlyUnlocked,
+  pendingPage, pageError, answer, answerError, loadPage,
+} = useWorkspacePages(route, view, user)
 const feed = ref(null)
 const dialog = ref(null)
 const palette = ref(null)
@@ -35,31 +35,23 @@ const shortcut = /Mac/i.test(navigator.platform) ? '⌘ K' : 'Ctrl K'
 
 const savedDiscussion = route.value === 'community' ? window.history.state?.discussion : null
 const filters = reactive({ board: '', kind: '', search: '', ...savedDiscussion?.filters })
-const resourceBoard = ref('')
-const onlyUnlocked = ref(false)
-const visibleResources = computed(() => onlyUnlocked.value ? resources.value.filter(item => item.unlocked) : resources.value)
 const selectedTopicId = ref(savedDiscussion?.selectedId ?? null)
 const page = ref(savedDiscussion?.page ?? 1)
 let detailOrigin
 let pendingReturn
 const pendingList = ref(false)
-const pendingPage = ref(false)
 const listError = ref('')
-const pageError = ref('')
 const totalPosts = computed(() => boards.value.reduce((sum, board) => sum + board.postCount, 0))
 
 const modal = ref('')
 const modalError = ref('')
 const showPassword = ref(false)
 const form = reactive({ username: '', displayName: '', password: '', boardId: '', title: '', body: '', kind: 'ARTICLE' })
-const answer = ref('')
-const answerError = ref('')
 const submitting = ref(false)
 const notice = ref('')
 const selectedResource = ref(null)
 let noticeTimer
 let listRequest
-let pageRequest
 
 function navigate(hash) {
   if (route.value === hash) {
@@ -224,32 +216,6 @@ async function loadPosts() {
   }
 }
 
-async function loadPage() {
-  pageRequest?.abort()
-  const request = new AbortController()
-  pageRequest = request
-  pageError.value = ''
-  if (view.value === 'landing' || view.value === 'community') {
-    pendingPage.value = false
-    return
-  }
-  pendingPage.value = true
-  try {
-    if (view.value === 'post') {
-      post.value = await api('/posts/' + encodeURIComponent(route.value.slice(5)), { signal: request.signal })
-    } else if (view.value === 'resources') {
-      const query = resourceBoard.value ? '?board=' + resourceBoard.value : ''
-      resources.value = await api('/resources' + query, { signal: request.signal })
-    } else if (view.value === 'points') {
-      history.value = user.value ? await api('/points', { signal: request.signal }) : []
-    }
-  } catch (error) {
-    if (!request.signal.aborted) pageError.value = error.message
-  } finally {
-    if (!request.signal.aborted) pendingPage.value = false
-  }
-}
-
 async function refreshMember() {
   try {
     user.value = await api('/me')
@@ -363,10 +329,6 @@ function confirmRedeem() {
   })
 }
 
-function date(value) {
-  return value?.slice(0, 10) || ''
-}
-
 watch([selectedTopicId, filters, page], () => {
   if (window.location.hash === '#community') {
     window.history.replaceState({ ...window.history.state, discussion: {
@@ -383,11 +345,6 @@ watch([view, () => filters.board, () => filters.kind, () => filters.search, page
     pendingList.value = false
   }
 }, { immediate: true })
-watch([route, resourceBoard], () => {
-  answer.value = ''
-  answerError.value = ''
-  loadPage()
-})
 watch(modal, (value) => {
   showPassword.value = false
   if (value && !dialog.value.open) dialog.value.showModal()
@@ -410,7 +367,6 @@ onBeforeUnmount(() => {
   window.removeEventListener('hashchange', onHashChange)
   window.removeEventListener('keydown', onShortcut)
   listRequest?.abort()
-  pageRequest?.abort()
   clearTimeout(noticeTimer)
 })
 </script>
@@ -448,110 +404,14 @@ onBeforeUnmount(() => {
     </section>
     <div v-else class="forum-shell" :class="view === 'post' ? 'reading-workspace' : 'utility-workspace'">
     <section class="workspace-content subpage">
-      <a v-if="view === 'post'" href="#community" class="back-link"><ArrowLeft :size="17" /> 学习社区</a>
-      <p v-if="view === 'post' && pendingPage" class="panel state" role="status">正在加载…</p>
-      <p v-else-if="view === 'post' && pageError" class="panel state error" role="alert">{{ pageError }} <button class="inline-button" type="button" @click="loadPage">重试</button></p>
-
-      <template v-else-if="view === 'post' && post">
-        <article class="panel full-topic">
-          <TopicCover :topic="post.post" heading="h1" />
-          <div class="full-topic-content">
-            <div class="meta"><strong>{{ post.post.author }}</strong><time :datetime="post.post.createdAt">{{ date(post.post.createdAt) }}</time></div>
-            <div class="article-body">{{ post.body }}</div>
-          </div>
-        </article>
-        <section v-if="post.post.kind === 'QUESTION'" class="panel answers" aria-labelledby="answers-title">
-          <h2 id="answers-title">{{ post.answers.length }} 个解答</h2>
-          <p v-if="!post.answers.length" class="muted">还没有解答。</p>
-          <article v-for="item in post.answers" :key="item.id" class="answer">
-            <div class="meta"><strong>{{ item.author }}</strong><span>{{ date(item.createdAt) }}</span></div>
-            <p>{{ item.body }}</p>
-          </article>
-          <form v-if="post.canAnswer" class="form answer-form" @submit.prevent="submitAnswer">
-            <label>你的解答<textarea v-model="answer" required maxlength="3000" rows="4" placeholder="写下你的思路、步骤或踩坑经验"></textarea></label>
-            <p v-if="answerError" class="error" role="alert">{{ answerError }}</p>
-            <AppAction class="primary" :disabled="submitting" type="submit">提交解答 <span class="action-reward">+5 积分</span></AppAction>
-          </form>
-          <AppAction v-else-if="!user" class="secondary" @click="openModal('login')"><LogIn :size="16" /> 登录后解答</AppAction>
-          <p v-else class="muted answer-note">每位会员可以回答其他会员的问题一次。</p>
-        </section>
-      </template>
-
-      <template v-else-if="view === 'resources'">
-        <header class="utility-heading">
-          <div><h1>资源库</h1><p>用积分兑换学习资料，兑换后可再次下载。</p></div>
-          <div class="catalog-heading-tools">
-            <UtilityArtwork kind="files" />
-            <a href="#points" class="points-chip"><Coins :size="17" aria-hidden="true" /> {{ user ? user.points + ' 积分' : '积分规则' }}</a>
-          </div>
-        </header>
-        <nav class="catalog-tabs" aria-label="资源版块">
-          <button type="button" :aria-pressed="resourceBoard === ''" @click="resourceBoard = ''"><Layers :size="17" aria-hidden="true" /> 全部版块</button>
-          <button v-for="board in boards" :key="board.id" type="button" :aria-pressed="resourceBoard === board.id" @click="resourceBoard = board.id">
-            <component :is="boardIcons[board.code] || BookOpen" :size="17" aria-hidden="true" /> {{ board.name }}
-          </button>
-        </nav>
-        <div class="catalog-heading">
-          <h2>{{ boards.find(board => board.id === resourceBoard)?.name || '全部资料' }} <small v-if="!pendingPage && !pageError">{{ visibleResources.length }} 份</small></h2>
-          <label v-if="user" class="access-filter"><input v-model="onlyUnlocked" type="checkbox" /> 只看已兑换</label>
-        </div>
-        <p v-if="pendingPage" class="catalog-state" role="status">正在加载资料…</p>
-        <p v-else-if="pageError" class="catalog-state error" role="alert">{{ pageError }} <button type="button" class="inline-button" @click="loadPage">重试</button></p>
-        <div v-else-if="!visibleResources.length" class="catalog-state">
-          <p>{{ onlyUnlocked ? '这个版块还没有已兑换的资料。' : '这个版块暂时没有资料。' }}</p>
-          <button v-if="onlyUnlocked" type="button" class="inline-button" @click="onlyUnlocked = false">查看这个版块的全部资料</button>
-          <button v-else-if="resourceBoard" type="button" class="inline-button" @click="resourceBoard = ''">查看全部版块</button>
-        </div>
-        <ul v-else class="catalog-list">
-          <li v-for="item in visibleResources" :key="item.id" class="catalog-row" :data-board="boardCodes[item.boardId]">
-            <span class="catalog-icon" aria-hidden="true"><component :is="boardIcons[boardCodes[item.boardId]] || BookOpen" :size="24" /></span>
-            <div class="catalog-copy">
-              <h3>{{ item.title }}</h3><p>{{ item.description }}</p>
-              <div class="catalog-meta"><span>{{ item.boardName }}</span><span><FileCode2 :size="14" aria-hidden="true" /> {{ item.filename }}</span></div>
-            </div>
-            <div class="catalog-action">
-              <AppAction v-if="item.unlocked" class="secondary" :href="'/api/resources/' + item.id + '/file'"><Download :size="16" aria-hidden="true" /> 下载文件</AppAction>
-              <AppAction v-else class="secondary" @click="redeem(item)"><Coins :size="16" aria-hidden="true" /> {{ item.cost }} 积分兑换</AppAction>
-            </div>
-          </li>
-        </ul>
-      </template>
-
-      <template v-else-if="view === 'points'">
-        <header class="utility-heading"><div><h1>积分中心</h1><p>查看余额、获取规则和积分明细。</p></div></header>
-        <div class="account-grid">
-          <section class="balance-panel" aria-labelledby="balance-title">
-            <UtilityArtwork kind="coins" />
-            <h2 id="balance-title"><Coins :size="21" aria-hidden="true" /> 可用积分</h2>
-            <strong v-if="user">{{ user.points }}</strong>
-            <p v-else>登录后可查看个人余额和积分明细。</p>
-            <AppAction v-if="user" class="balance-action" href="#resources">浏览可兑换资料 <ChevronRight :size="16" aria-hidden="true" /></AppAction>
-            <AppAction v-else class="balance-action" @click="openModal('login')">登录查看</AppAction>
-          </section>
-          <section class="earning-panel" aria-labelledby="earning-title">
-            <h2 id="earning-title">获取积分</h2>
-            <ul><li>注册会员<span>+20</span></li><li>发布文章<span>+10</span></li><li>解答问题<span>+5</span></li></ul>
-            <a class="text-link" href="#community">前往学习社区 <ChevronRight :size="15" aria-hidden="true" /></a>
-          </section>
-        </div>
-        <section class="account-ledger" aria-labelledby="ledger-title">
-          <h2 id="ledger-title">积分明细</h2>
-          <p v-if="pendingPage" class="catalog-state" role="status">正在加载积分明细…</p>
-          <p v-else-if="pageError" class="catalog-state error" role="alert">{{ pageError }} <button type="button" class="inline-button" @click="loadPage">重试</button></p>
-          <p v-else-if="!user" class="catalog-state">登录后可查看发文、解答及兑换记录。</p>
-          <p v-else-if="!history.length" class="catalog-state">暂无积分记录。</p>
-          <div v-else class="ledger-scroll" tabindex="0" role="region" aria-label="积分明细表">
-            <table>
-              <thead><tr><th scope="col">事项</th><th scope="col">变动</th><th scope="col">余额</th><th scope="col">日期</th></tr></thead>
-              <tbody><tr v-for="item in history" :key="item.id">
-                <td><strong>{{ item.description }}</strong><small>{{ labels[item.eventType] }}</small></td>
-                <td :class="item.delta > 0 ? 'positive' : 'negative'">{{ item.delta > 0 ? '+' : '' }}{{ item.delta }}</td>
-                <td>{{ item.balance }}</td><td><time :datetime="item.createdAt">{{ date(item.createdAt) }}</time></td>
-              </tr></tbody>
-            </table>
-          </div>
-        </section>
-      </template>
+      <PostDetailView v-if="view === 'post'" v-model:answer="answer" :post="post" :user="user"
+        :pending-page="pendingPage" :page-error="pageError" :answer-error="answerError" :submitting="submitting"
+        @retry="loadPage" @submit-answer="submitAnswer" @login="openModal('login')" />
+      <ResourceLibraryView v-else-if="view === 'resources'" v-model:board="resourceBoard" v-model:only-unlocked="onlyUnlocked"
+        :boards="boards" :resources="resources" :user="user" :pending-page="pendingPage" :page-error="pageError"
+        @retry="loadPage" @redeem="redeem" />
+      <PointsCenterView v-else-if="view === 'points'" :user="user" :history="history"
+        :pending-page="pendingPage" :page-error="pageError" @retry="loadPage" @login="openModal('login')" />
     </section>
     </div>
   </main>

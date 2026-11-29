@@ -1,6 +1,5 @@
-package edu.course.itlearning.controller;
+package edu.course.itlearning.common;
 
-import edu.course.itlearning.service.BusinessException;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;

@@ -1,6 +1,7 @@
-package edu.course.itlearning.mapper;
+package edu.course.itlearning.community;
 
-import edu.course.itlearning.entity.CommunityData.*;
+import edu.course.itlearning.common.GeneratedId;
+import edu.course.itlearning.community.CommunityData.*;
 import java.util.List;
 import org.apache.ibatis.annotations.*;
 
@@ -11,13 +12,6 @@ public interface CommunityMapper {
                    p.title, LEFT(p.body, 150) AS excerpt, p.created_at,
                    (SELECT COUNT(*) FROM answers a WHERE a.post_id = p.id) AS answer_count
             FROM posts p JOIN boards b ON p.board_id = b.id JOIN members m ON p.author_id = m.id
-            """;
-
-    String RESOURCE = """
-            SELECT r.id, r.board_id, b.name AS board_name, r.title, r.description, r.filename, r.cost,
-                   EXISTS (SELECT 1 FROM point_entries e WHERE e.member_id = #{memberId,jdbcType=BIGINT}
-                     AND e.event_type = 'DOWNLOAD' AND e.ref_id = r.id) AS unlocked
-            FROM resources r JOIN boards b ON r.board_id = b.id
             """;
 
     @Select("""
@@ -66,17 +60,4 @@ public interface CommunityMapper {
     @Options(useGeneratedKeys = true, keyProperty = "key.id", keyColumn = "id")
     void insertAnswer(@Param("key") GeneratedId key, @Param("post") long post,
                       @Param("author") long author, @Param("body") String body);
-
-    @Select("<script>" + RESOURCE + """
-            <if test="board != null">WHERE r.board_id = #{board}</if>
-            ORDER BY r.id
-            </script>
-            """)
-    List<Resource> resources(@Param("memberId") Long memberId, @Param("board") Long board);
-
-    @Select(RESOURCE + " WHERE r.id = #{id}")
-    Resource resource(@Param("id") long id, @Param("memberId") long memberId);
-
-    @Select("SELECT filename, content FROM resources WHERE id = #{id}")
-    Download download(long id);
 }
